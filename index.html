@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>HAMII CHAT BOT</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-thumb { background: #888; border-radius: 10px; }
+        
+        .chat-container { height: calc(100dvh - 160px); }
+        @media (max-width: 768px) {
+            .sidebar { transform: translateX(-100%); transition: transform 0.3s ease; }
+            .sidebar.open { transform: translateX(0); }
+        }
+        #loading { position: fixed; inset: 0; background: white; display: flex; align-items: center; justify-content: center; z-index: 100; font-family: sans-serif; }
+        .dark #loading { background: #1a1a1a; color: white; }
+        
+        /* Message styling to match Gemini */
+        .prose pre { background-color: #f3f4f6; padding: 1rem; border-radius: 0.5rem; overflow-x: auto; }
+        .dark .prose pre { background-color: #2d2d2d; }
+    </style>
+</head>
+<body class="bg-white dark:bg-[#131314] text-gray-900 dark:text-gray-100 min-h-screen flex flex-col">
+
+    <div id="loading">🚀 HAMII CHAT BOT is starting...</div>
+
+    <div class="flex flex-1 overflow-hidden relative">
+        
+        <aside id="sidebar" class="sidebar fixed md:relative z-40 w-72 h-full bg-[#f0f4f9] dark:bg-[#1e1f20] p-4 flex flex-col transition-all duration-300">
+            <div class="flex items-center justify-between mb-6">
+                <h1 class="text-xl font-bold text-gray-700 dark:text-gray-200">HAMII CHAT</h1>
+                <button onclick="toggleSidebar()" class="md:hidden p-2 text-gray-500">✕</button>
+            </div>
+            
+            <button onclick="newChat()" class="inline-flex items-center gap-3 px-4 py-3 bg-[#dde3ea] dark:bg-[#333537] hover:bg-gray-300 dark:hover:bg-gray-600 rounded-full transition-all text-sm font-medium mb-8">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                New Chat
+            </button>
+
+            <div id="chat-list" class="flex-1 overflow-y-auto space-y-1">
+                </div>
+
+            <div class="pt-4 mt-4 border-t border-gray-300 dark:border-gray-700 space-y-1">
+                <button onclick="openSettings()" class="w-full flex items-center gap-3 p-3 hover:bg-gray-200 dark:hover:bg-[#333537] rounded-lg text-sm transition">⚙️ Settings</button>
+                <button onclick="toggleDarkMode()" class="w-full flex items-center gap-3 p-3 hover:bg-gray-200 dark:hover:bg-[#333537] rounded-lg text-sm transition">🌙 Dark Mode</button>
+            </div>
+        </aside>
+
+        <main class="flex-1 flex flex-col relative w-full bg-white dark:bg-[#131314]">
+            <header class="flex items-center p-4 md:hidden">
+                <button onclick="toggleSidebar()" class="p-2 mr-2 hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full">
+                    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="3" y1="12" x2="21" y2="12"></line><line x1="3" y1="6" x2="21" y2="6"></line><line x1="3" y1="18" x2="21" y2="18"></line></svg>
+                </button>
+                <span class="font-semibold">HAMII CHAT BOT</span>
+            </header>
+
+            <div id="chat-window" class="flex-1 overflow-y-auto p-4 md:p-8 space-y-8 chat-container">
+                <div class="max-w-3xl mx-auto mt-20" id="welcome-screen">
+                    <h2 class="text-5xl font-medium mb-4 bg-gradient-to-r from-[#4285f4] via-[#9b72cb] to-[#d96570] bg-clip-text text-transparent">Hello, I'm HAMII</h2>
+                    <p class="text-2xl text-gray-400 font-light">How can I help you today?</p>
+                </div>
+            </div>
+
+            <div class="p-4 bg-white dark:bg-[#131314] sticky bottom-0">
+                <div class="max-w-3xl mx-auto">
+                    <div class="relative flex items-center bg-[#f0f4f9] dark:bg-[#1e1f20] rounded-full px-6 py-2 transition-all focus-within:shadow-md">
+                        <textarea id="user-input" rows="1" placeholder="Enter a prompt here..." 
+                            class="flex-1 bg-transparent border-none focus:ring-0 resize-none py-3 outline-none text-base" 
+                            oninput="autoResize(this)"
+                            onkeydown="if(event.key==='Enter' && !event.shiftKey){event.preventDefault(); handleSend();}"></textarea>
+                        
+                        <button id="send-btn" onclick="handleSend()" class="p-2 ml-2 hover:bg-gray-200 dark:hover:bg-gray-700 rounded-full transition">
+                            <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z"></path></svg>
+                        </button>
+                    </div>
+                    <p class="text-[11px] text-center mt-3 text-gray-500">HAMII CHAT BOT may display inaccurate info, including about people, so double-check its responses.</p>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <div id="settings-modal" class="hidden fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-[#1e1f20] w-full max-w-md p-8 rounded-3xl shadow-2xl">
+            <h3 class="text-2xl font-semibold mb-6">Settings</h3>
+            <div class="space-y-5">
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">OpenRouter API Key</label>
+                    <input type="password" id="api-key-input" class="w-full p-3 rounded-xl bg-gray-100 dark:bg-[#131314] border-none focus:ring-2 focus:ring-blue-500" placeholder="sk-or-v1-...">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">AI Model</label>
+                    <input type="text" id="model-input" class="w-full p-3 rounded-xl bg-gray-100 dark:bg-[#131314] border-none focus:ring-2 focus:ring-blue-500" value="deepseek/deepseek-r1:free">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">System Instructions</label>
+                    <textarea id="system-prompt" class="w-full p-3 rounded-xl bg-gray-100 dark:bg-[#131314] border-none focus:ring-2 focus:ring-blue-500" rows="3">You are HAMII CHAT BOT, a helpful AI assistant.</textarea>
+                </div>
+            </div>
+            <div class="flex justify-end mt-8 gap-3">
+                <button onclick="closeSettings()" class="px-6 py-2 text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800 rounded-full">Cancel</button>
+                <button onclick="saveSettings()" class="px-6 py-2 text-sm font-medium bg-blue-600 text-white rounded-full hover:bg-blue-700 shadow-lg shadow-blue-500/30">Save Settings</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // STATE MANAGEMENT
+        let state = {
+            apiKey: localStorage.getItem('hamii_key') || '',
+            model: localStorage.getItem('hamii_model') || 'deepseek/deepseek-r1:free',
+            systemPrompt: localStorage.getItem('hamii_system') || 'You are HAMII CHAT BOT, a helpful AI assistant.',
+            chats: JSON.parse(localStorage.getItem('hamii_chats')) || [],
+            currentChatId: null,
+            isDark: localStorage.getItem('hamii_dark') === 'true'
+        };
+
+        // INITIALIZATION
+        window.onload = () => {
+            if (state.isDark) document.documentElement.classList.add('dark');
+            renderChatList();
+            document.getElementById('loading').style.display = 'none';
+        };
+
+        // UI ACTIONS
+        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+        
+        function toggleDarkMode() {
+            state.isDark = !state.isDark;
+            document.documentElement.classList.toggle('dark');
+            localStorage.setItem('hamii_dark', state.isDark);
+        }
+
+        function autoResize(textarea) {
+            textarea.style.height = 'auto';
+            textarea.style.height = textarea.scrollHeight + 'px';
+        }
+
+        function openSettings() {
+            document.getElementById('api-key-input').value = state.apiKey;
+            document.getElementById('model-input').value = state.model;
+            document.getElementById('system-prompt').value = state.systemPrompt;
+            document.getElementById('settings-modal').classList.remove('hidden');
+        }
+
+        function closeSettings() { document.getElementById('settings-modal').classList.add('hidden'); }
+
+        function saveSettings() {
+            state.apiKey = document.getElementById('api-key-input').value;
+            state.model = document.getElementById('model-input').value;
+            state.systemPrompt = document.getElementById('system-prompt').value;
+            localStorage.setItem('hamii_key', state.apiKey);
+            localStorage.setItem('hamii_model', state.model);
+            localStorage.setItem('hamii_system', state.systemPrompt);
+            closeSettings();
+        }
+
+        // CHAT OPERATIONS
+        function newChat() {
+            const id = 'chat_' + Date.now();
+            state.chats.unshift({ id, title: 'New Chat', messages: [] });
+            state.currentChatId = id;
+            saveState();
+            loadChat(id);
+            if (window.innerWidth < 768) toggleSidebar();
+        }
+
+        function loadChat(id) {
+            state.currentChatId = id;
+            const chat = state.chats.find(c => c.id === id);
+            const windowEl = document.getElementById('chat-window');
+            windowEl.innerHTML = '';
+            document.getElementById('welcome-screen').style.display = 'none';
+            
+            chat.messages.forEach(msg => appendMessageUI(msg.role, msg.content));
+            renderChatList();
+        }
+
+        function deleteChat(id, e) {
+            e.stopPropagation();
+            state.chats = state.chats.filter(c => c.id !== id);
+            if (state.currentChatId === id) {
+                state.currentChatId = null;
+                document.getElementById('chat-window').innerHTML = `
+                    <div class="max-w-3xl mx-auto mt-20" id="welcome-screen">
+                        <h2 class="text-5xl font-medium mb-4 bg-gradient-to-r from-[#4285f4] via-[#9b72cb] to-[#d96570] bg-clip-text text-transparent">Hello, I'm HAMII</h2>
+                        <p class="text-2xl text-gray-400 font-light">How can I help you today?</p>
+                    </div>
+                `;
+            }
+            saveState();
+        }
+
+        function saveState() {
+            localStorage.setItem('hamii_chats', JSON.stringify(state.chats));
+            renderChatList();
+        }
+
+        function renderChatList() {
+            const list = document.getElementById('chat-list');
+            list.innerHTML = state.chats.map(chat => `
+                <div onclick="loadChat('${chat.id}')" class="group relative flex items-center p-3 rounded-xl cursor-pointer text-sm transition-all ${state.currentChatId === chat.id ? 'bg-[#dde3ea] dark:bg-[#333537]' : 'hover:bg-gray-200 dark:hover:bg-[#2d2e30]'}">
+                    <svg class="mr-3 text-gray-500" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
+                    <span class="truncate pr-6">${chat.title}</span>
+                    <button onclick="deleteChat('${chat.id}', event)" class="absolute right-2 opacity-0 group-hover:opacity-100 p-1 hover:text-red-500 transition">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function appendMessageUI(role, content, isStreaming = false) {
+            const windowEl = document.getElementById('chat-window');
+            const streamId = isStreaming ? 'stream-active' : '';
+            
+            const messageHtml = `
+                <div class="max-w-3xl mx-auto flex gap-4 md:gap-6 ${role === 'user' ? 'justify-end' : ''}">
+                    ${role === 'assistant' ? '<div class="w-8 h-8 rounded-full bg-gradient-to-tr from-blue-400 to-purple-600 flex-shrink-0"></div>' : ''}
+                    <div class="${role === 'user' ? 'bg-[#f0f4f9] dark:bg-[#1e1f20] px-5 py-3 rounded-3xl max-w-[85%]' : 'flex-1'}">
+                        <div class="prose dark:prose-invert max-w-none text-[15px] leading-relaxed" id="${streamId}">
+                            ${marked.parse(content)}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            if (isStreaming && document.getElementById('stream-active')) {
+                document.getElementById('stream-active').innerHTML = marked.parse(content);
+            } else {
+                windowEl.insertAdjacentHTML('beforeend', messageHtml);
+            }
+            windowEl.scrollTop = windowEl.scrollHeight;
+        }
+
+        async function handleSend() {
+            const inputEl = document.getElementById('user-input');
+            const prompt = inputEl.value.trim();
+            if (!prompt) return;
+            if (!state.apiKey) { openSettings(); return; }
+
+            // Set up chat if it doesn't exist
+            if (!state.currentChatId) {
+                const id = 'chat_' + Date.now();
+                state.chats.unshift({ id, title: prompt.substring(0, 30), messages: [] });
+                state.currentChatId = id;
+            }
+
+            const activeChat = state.chats.find(c => c.id === state.currentChatId);
+            activeChat.messages.push({ role: 'user', content: prompt });
+            
+            // UI Update
+            inputEl.value = '';
+            autoResize(inputEl);
+            document.getElementById('welcome-screen').style.display = 'none';
+            appendMessageUI('user', prompt);
+            saveState();
+
+            // AI Call
+            let fullAiResponse = "";
+            appendMessageUI('assistant', "...", true);
+
+            try {
+                const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+                    method: "POST",
+                    headers: {
+                        "Authorization": `Bearer ${state.apiKey}`,
+                        "Content-Type": "application/json",
+                        "HTTP-Referer": window.location.origin,
+                        "X-Title": "HAMII BOT"
+                    },
+                    body: JSON.stringify({
+                        "model": state.model,
+                        "messages": [
+                            { "role": "system", "content": state.systemPrompt },
+                            ...activeChat.messages
+                        ],
+                        "stream": true
+                    })
+                });
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split('\n');
+                    
+                    for (const line of lines) {
+                        if (line.startsWith('data: ')) {
+                            const dataStr = line.replace('data: ', '');
+                            if (dataStr === '[DONE]') break;
+                            try {
+                                const json = JSON.parse(dataStr);
+                                const token = json.choices[0].delta.content || "";
+                                fullAiResponse += token;
+                                appendMessageUI('assistant', fullAiResponse, true);
+                            } catch (e) {}
+                        }
+                    }
+                }
+
+                // Finalize response
+                const streamEl = document.getElementById('stream-active');
+                if (streamEl) streamEl.id = '';
+                activeChat.messages.push({ role: 'assistant', content: fullAiResponse });
+                
+                // Auto-rename if it was first message
+                if (activeChat.messages.length === 2) {
+                    activeChat.title = prompt.substring(0, 30);
+                }
+                saveState();
+
+            } catch (err) {
+                console.error(err);
+                appendMessageUI('assistant', "⚠️ Error connecting to AI. Please check your API key in Settings.");
+            }
+        }
+    </script>
+</body>
+              </html>
+              
